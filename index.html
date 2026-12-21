@@ -329,10 +329,27 @@ function rotationMoveCatalog(character,type,index){const key=characterKeyByName(
 function rotationTypeOptions(character,selected,index){const types=['通常攻撃','重撃','落下攻撃','元素スキル','特殊スキル','元素爆発'];return types.filter(type=>rotationMoveCatalog(character,type,index).length).map(x=>`<option value="${x}" ${x===selected?'selected':''}>${x}</option>`).join('')}
 function rotationMoveOptions(character,type,selected,index){const list=rotationMoveCatalog(character,type,index);return list.map(m=>`<option value="${m.key}" ${m.key===selected?'selected':''}>${esc(m.label)}（${Number(m.value).toFixed(1)}%）</option>`).join('')}
 function normalizeRotationActions(){teamRotationActions=teamRotationActions.map(a=>{if(['星拡散','星電導'].includes(a.type))return null;const character=a.character||currentCharacterLabel(),key=characterKeyByName(character)||'odette',c=characterDB[key];let moveKey=a.moveKey||({通常攻撃:'normal1',重撃:'charged',落下攻撃:'plunge',元素スキル:'skill',元素爆発:'burstSlash',その他:'skill'})[a.type]||'skill';if(!c?.talents?.[moveKey])moveKey=Object.keys(c?.talents||{})[0]||'skill';return {character,moveKey,hits:Math.max(1,Number(a.hits)||1),seconds:Math.max(0,Number(a.seconds)||1)}}).filter(Boolean);teamRotationActions.forEach((a,i)=>{const key=characterKeyByName(a.character),type=rotationCategory(a.moveKey,key),available=rotationMoveCatalog(a.character,type,i);if(!available.some(m=>m.key===a.moveKey)){const fallbackTypes=['通常攻撃','重撃','落下攻撃','元素スキル','特殊スキル','元素爆発'];const fallback=fallbackTypes.flatMap(t=>rotationMoveCatalog(a.character,t,i))[0];if(fallback)a.moveKey=fallback.key}})}
+// Initialize Odette data before any rotation rendering or event callbacks can reference it.
+const ODETTE_RULES={doubleDuration:20,doubleInterval:2,codaWindow:6,burstDuration:20,swirlRadianceDuration:8,blossomBase:4,blossomC1:2,blossomPerStack:15,c2AtkPerStack:7,burstStarBonus:50,c4TeamShare:25,c4ProcCd:3.5,c4Conduct:66,c4Swirl:99,c1CodaConduct:300,c1CodaSwirl:450,plumeReactionConduct:48.6,plumeReactionSwirl:73,wingReactionConduct:58.2,wingReactionSwirl:87.2};
+const ODETTE_WIKI_TALENTS={
+ skill:[108.1,116.2,124.3,135.1,143.2,151.3,162.1,172.9,183.7,194.5,205.4,216.2,229.7,243.2],
+ codaDot:[95.8,103.0,110.2,119.8,127.0,134.2,143.8,153.3,162.9,172.5,182.1,191.7,203.7,215.6],
+ codaConduct:[305.8,328.7,351.6,382.2,405.1,428.1,458.6,489.2,519.8,550.4,580.9,611.5,649.7,688.0],
+ codaSwirl:[458.6,493.0,527.4,573.3,607.7,642.1,688.0,733.8,779.7,825.6,871.4,917.3,974.6,1031.9],
+ plume:[43.0,46.3,49.5,53.8,57.0,60.3,64.6,68.9,73.2,77.5,81.8,86.1,91.5,96.8],
+ plumeConduct:[27.0,29.1,31.1,33.8,35.8,37.8,40.5,43.2,45.9,48.6,51.3,54.0,57.4,60.8],
+ plumeSwirl:[40.5,43.6,46.6,50.7,53.7,56.7,60.8,64.8,68.9,73.0,77.0,81.1,86.1,91.2],
+ wing:[51.5,55.3,59.2,64.3,68.2,72.0,77.2,82.3,87.5,92.6,97.8,102.9,109.4,115.8],
+ wingConduct:[32.3,34.7,37.2,40.4,42.8,45.2,48.5,51.7,54.9,58.2,61.4,64.6,68.7,72.7],
+ wingSwirl:[48.5,52.1,55.7,60.6,64.2,67.8,72.7,77.5,82.4,87.2,92.1,96.9,103.0,109.0],
+ burstSlash:[110.2,118.4,126.7,137.7,146.0,154.2,165.3,176.3,187.3,198.3,209.3,220.4,234.1],
+ burstFinal:[170.3,183.0,195.8,212.8,225.6,238.4,255.4,272.4,289.5,306.5,323.5,340.5,361.8],
+ burstBonus:[14,18,22,26,30,34,38,42,46,50,54,58,62]
+};
 normalizeRotationActions();
 
 // Odette mechanics from the character wiki. Reaction type is metadata on an attack, never an attack category.
-const ODETTE_RULES={doubleDuration:20,doubleInterval:2,codaWindow:6,burstDuration:20,swirlRadianceDuration:8,blossomBase:4,blossomC1:2,blossomPerStack:15,c2AtkPerStack:7,burstStarBonus:50,c4TeamShare:25,c4ProcCd:3.5,c4Conduct:66,c4Swirl:99,c1CodaConduct:300,c1CodaSwirl:450,plumeReactionConduct:48.6,plumeReactionSwirl:73,wingReactionConduct:58.2,wingReactionSwirl:87.2};
+
 function odetteConstellation(){return Math.max(0,Math.min(6,Number(document.getElementById('odetteConstellation')?.value)||0))}
 function actionStartTimes(){let t=0;return teamRotationActions.map(a=>{const start=t;t+=Math.max(0,Number(a.seconds)||0);return start})}
 function rotationCategory(moveKey,charKey){if(/^normal/.test(moveKey))return '通常攻撃';if(moveKey==='charged')return '重撃';if(moveKey==='plunge')return '落下攻撃';if(/^burst/.test(moveKey))return '元素爆発';if(charKey==='vesna'&&['skillDot','skillStellar','skillSwirl'].includes(moveKey))return '特殊スキル';if(charKey==='odette'&&['skillDot','skillStellar','skillSwirl'].includes(moveKey))return '特殊スキル';return '元素スキル'}
@@ -565,21 +582,7 @@ function updateTeamRotationSummary(){
 }
 
 /* v2.4 — Odette mechanics aligned to the Japanese Genshin Wiki character page. */
-const ODETTE_WIKI_TALENTS={
- skill:[108.1,116.2,124.3,135.1,143.2,151.3,162.1,172.9,183.7,194.5,205.4,216.2,229.7,243.2],
- codaDot:[95.8,103.0,110.2,119.8,127.0,134.2,143.8,153.3,162.9,172.5,182.1,191.7,203.7,215.6],
- codaConduct:[305.8,328.7,351.6,382.2,405.1,428.1,458.6,489.2,519.8,550.4,580.9,611.5,649.7,688.0],
- codaSwirl:[458.6,493.0,527.4,573.3,607.7,642.1,688.0,733.8,779.7,825.6,871.4,917.3,974.6,1031.9],
- plume:[43.0,46.3,49.5,53.8,57.0,60.3,64.6,68.9,73.2,77.5,81.8,86.1,91.5,96.8],
- plumeConduct:[27.0,29.1,31.1,33.8,35.8,37.8,40.5,43.2,45.9,48.6,51.3,54.0,57.4,60.8],
- plumeSwirl:[40.5,43.6,46.6,50.7,53.7,56.7,60.8,64.8,68.9,73.0,77.0,81.1,86.1,91.2],
- wing:[51.5,55.3,59.2,64.3,68.2,72.0,77.2,82.3,87.5,92.6,97.8,102.9,109.4,115.8],
- wingConduct:[32.3,34.7,37.2,40.4,42.8,45.2,48.5,51.7,54.9,58.2,61.4,64.6,68.7,72.7],
- wingSwirl:[48.5,52.1,55.7,60.6,64.2,67.8,72.7,77.5,82.4,87.2,92.1,96.9,103.0,109.0],
- burstSlash:[110.2,118.4,126.7,137.7,146.0,154.2,165.3,176.3,187.3,198.3,209.3,220.4,234.1],
- burstFinal:[170.3,183.0,195.8,212.8,225.6,238.4,255.4,272.4,289.5,306.5,323.5,340.5,361.8],
- burstBonus:[14,18,22,26,30,34,38,42,46,50,54,58,62]
-};
+
 Object.assign(ODETTE_RULES,{doubleDuration:20,doubleInterval:2,codaWindow:6,burstDuration:20,swirlRadianceDuration:8,blossomBase:4,blossomC1:2,blossomPerStack:15,c2AtkPerStack:7,burstStarBonus:50,c4TeamShare:50,c4ProcCd:3.5,c4Conduct:66,c4Swirl:99,c1CodaConduct:300,c1CodaSwirl:450});
 // Replace the old two-option Coda final-hit entries with one action whose reaction classification selects the correct multiplier.
 characterDB.odette.talents.skillFinal={label:'柔き払暁のコーダ 終演攻撃',value:550.4,scale:'atk',damageType:'starReaction'};
