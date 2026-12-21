@@ -722,4 +722,33 @@ function updateTeamRotationSummary(){
 (function(){const panel=document.getElementById('odetteAutoTimeline');if(panel&&!document.getElementById('odetteBuffStatus')){const el=document.createElement('div');el.id='odetteBuffStatus';el.className='notice';el.style.marginTop='8px';el.textContent='オデットの固有天賦・命ノ星座の効果はローテーションに応じてここに表示されます。';panel.insertAdjacentElement('afterend',el);}})();
 renderTeamRotation();updateTeamRotationSummary();
 
+// Final binding: attach after all rotation functions have been defined.
+(()=> {
+ const oldButton=document.getElementById('addTeamAction');
+ if(!oldButton)return;
+ const button=oldButton.cloneNode(true);
+ oldButton.replaceWith(button);
+ button.type='button';
+ button.addEventListener('click',(event)=>{
+  event.preventDefault();
+  try{
+   if(!Array.isArray(teamRotationActions))teamRotationActions=[];
+   const selectedKey=document.getElementById('characterSelect')?.value||'odette';
+   const key=characterDB[selectedKey]?selectedKey:'odette';
+   const data=characterDB[key]||characterDB.odette;
+   const talents=data?.talents||{};
+   const moveKey=Object.prototype.hasOwnProperty.call(talents,'skill')?'skill':(Object.keys(talents)[0]||'skill');
+   teamRotationActions.push({character:data?.name||'オデット',moveKey,hits:1,seconds:1,reaction:'none'});
+   renderTeamRotation();
+   updateTeamRotationSummary();
+   try{localStorage.setItem('teyvatLabTeamRotation',JSON.stringify(teamRotationActions));}
+   catch(storageError){console.warn('ローテーションの保存に失敗しました。画面上の追加は続行します。',storageError);}
+  }catch(error){
+   console.error('TEAM ROTATION BUILDER: add action failed',error);
+   const host=document.getElementById('teamRotationList');
+   if(host)host.insertAdjacentHTML('afterbegin','<div class="notice" role="alert">攻撃を追加できませんでした。ブラウザのコンソールにエラーが出ています。</div>');
+  }
+ });
+})();
+
 </script></body></html>
