@@ -723,6 +723,101 @@ function updateTeamRotationSummary(){
 }
 // Keep the current rotation UI but add a visible, source-derived passive breakdown.
 (function(){const panel=document.getElementById('odetteAutoTimeline');if(panel&&!document.getElementById('odetteBuffStatus')){const el=document.createElement('div');el.id='odetteBuffStatus';el.className='notice';el.style.marginTop='8px';el.textContent='オデットの固有天賦・命ノ星座の効果はローテーションに応じてここに表示されます。';panel.insertAdjacentElement('afterend',el);}})();
+
+/* Vodyanitsa: source-aligned rotation buffs (Japanese Genshin Wiki).
+   C0 implementation: Melody/Chorus additive damage and Hydro/Cryo RES reduction.
+   Constellation-specific effects are kept separate for a later pass. */
+const _rotationDamageBeforeVodyanitsa = rotationDamageFor;
+function vodyanitsaBuffContext(action){
+ const index=teamRotationActions.indexOf(action);
+ if(index<0)return {used:0,bonus:0,kind:'',addPerHit:0,active:false};
+ const starts=actionStartTimes(),time=starts[index]||0;
+ let castIndex=-1;
+ for(let j=0;j<index;j++){
+  if(teamRotationActions[j].character==='ヴォジャニーツァ'&&teamRotationActions[j].moveKey==='skill')castIndex=j;
+ }
+ if(castIndex<0)return {used:0,bonus:0,kind:'',addPerHit:0,active:false};
+ const castTime=starts[castIndex]||0,expires=castTime+VODYANITSA_BUFF_RULES.duration;
+ if(time>expires)return {used:0,bonus:0,kind:'',addPerHit:0,active:false};
+ const hp=getVodyanitsaHp();
+ const excess=Math.max(0,hp-VODYANITSA_BUFF_RULES.hpThreshold)/VODYANITSA_BUFF_RULES.hpStep;
+ const hydroAdd=Math.min(VODYANITSA_BUFF_RULES.hydroCryoCap,excess*VODYANITSA_BUFF_RULES.hydroCryoPerStep);
+ const starAdd=Math.min(VODYANITSA_BUFF_RULES.starDiffusionCap,excess*VODYANITSA_BUFF_RULES.starDiffusionPerStep);
+ let melody=VODYANITSA_BUFF_RULES.fieldStacks,chorus=VODYANITSA_BUFF_RULES.offFieldStacks;
+ let lastMeteor=-Infinity;
+ const classify=(a,at)=>{
+  const key=characterKeyByName(a.character),talent=characterDB[key]?.talents?.[a.moveKey]||{};
+  const isStar=a.reaction==='starSwirl'||talent.damageType==='starDiffusion';
+  const meteor=isStar&&a.reaction==='starSwirl';
+  const meteorActive=at-lastMeteor<=5;
+  const hydroCryo=['水','氷'].includes(characterDB[key]?.element||'')&&!isStar&&!meteorActive;
+  const star=isStar&&(meteor||meteorActive);
+  const offField=a.character==='ヴォジャニーツァ'&&a.moveKey==='skillDot';
+  return {eligible:hydroCryo||star,offField,addPerHit:star?starAdd:hydroAdd,kind:star?'星拡散':hydroCryo?'水・氷':'',meteor};
+ };
+ for(let j=castIndex+1;j<=index;j++){
+  const a=teamRotationActions[j],at=starts[j]||0;
+  if(at>expires)break;
+  const cls=classify(a,at);
+  if(cls.meteor)lastMeteor=at;
+  if(!cls.eligible)continue;
+  const count=Math.max(1,Number(a.hits)||1);
+  const pool=cls.offField?chorus:melody,used=Math.min(count,pool);
+  if(cls.offField)chorus-=used;else melody-=used;
+  if(j===index){
+   const base=baselineFor(action.character),factor=Number(base.factor)||1;
+   return {used,bonus:cls.addPerHit*used*factor,kind:cls.offField?'コーラス（控え）':'メロディ（出場）',addPerHit:cls.addPerHit,active:true,melody,chorus,hp,hydroAdd,starAdd};
+  }
+ }
+ return {used:0,bonus:0,kind:'',addPerHit:0,active:true,melody,chorus,hp,hydroAdd,starAdd};
+}
+function vodyanitsaResistanceActiveAt(time){
+ const starts=actionStartTimes();let activeUntil=-Infinity;
+ for(let i=0;i<teamRotationActions.length;i++){
+  const a=teamRotationActions[i],t=starts[i]||0;
+  if(t>time)break;
+  if(a.character==='ヴォジャニーツァ'&&a.moveKey==='skill'){
+   const duration=16;
+   for(let hit=0;hit<=duration;hit+=3){const trigger=t+hit;if(trigger<time&&time<=trigger+6)activeUntil=Math.max(activeUntil,trigger+6);}
+  }
+ }
+ return time<=activeUntil;
+}
+rotationDamageFor=function(action,context={}){
+ const result=_rotationDamageBeforeVodyanitsa(action,context);
+ const index=teamRotationActions.indexOf(action);
+ if(index<0||!teamRotationActions.slice(0,index).some(a=>a.character==='ヴォジャニーツァ'&&a.moveKey==='skill'))return result;
+ const time=actionStartTimes()[index]||0,key=characterKeyByName(action.character),element=characterDB[key]?.element||'';
+ let total=result.total,extra=0;
+ const buff=vodyanitsaBuffContext(action);
+ if(buff.used>0){extra=buff.bonus;total+=extra;}
+ if(vodyanitsaResistanceActiveAt(time)&&['水','氷'].includes(element)){
+  const resistance=Number(getElementResistance(element));
+  const before=odetteResFactor(resistance),after=odetteResFactor(resistance-30);
+  if(before>0)total*=after/before;
+ }
+ const hits=Math.max(1,Number(action.hits)||1);
+ return {...result,total,perHit:total/hits,vodyanitsaBonus:extra,vodyanitsaStacksUsed:buff.used,vodyanitsaStackKind:buff.kind};
+};
+const _updateRotationSummaryBeforeVodyanitsa = updateTeamRotationSummary;
+updateTeamRotationSummary=function(){
+ _updateRotationSummaryBeforeVodyanitsa();
+ const status=document.getElementById('vodyanitsaPassiveStatus');
+ if(!status)return;
+ const has=party.some(x=>x.name==='ヴォジャニーツァ')||teamRotationActions.some(x=>x.character==='ヴォジャニーツァ');
+ if(!has){status.textContent='編成にヴォジャニーツァがいないため、固有バフは発動しないわ。';return;}
+ const hp=getVodyanitsaHp(),excess=Math.max(0,hp-40000)/1000;
+ const hydro=Math.min(3500,excess*140),star=Math.min(6500,excess*260);
+ const casts=teamRotationActions.filter(a=>a.character==='ヴォジャニーツァ'&&a.moveKey==='skill').length;
+ status.innerHTML=[
+  '固有天賦「十二弦の涙唄」：元素スキル発動でメロディ25層・コーラス10層（各30秒）',
+  `参照HP：${fmt(hp)} ／ 水・氷元素の加算ダメージ：+${fmt(hydro)} / hit（最大3,500）`,
+  `星拡散の加算ダメージ：+${fmt(star)} / hit（最大6,500）`,
+  '元素スキル命中：水・氷元素耐性 -30%（6秒、角笛の攻撃で継続更新）',
+  `ローテーション内の元素スキル発動：${casts}回`,
+  '※C1・C2・C4・C6の命ノ星座効果は次段階で追加予定。'
+ ].map(x=>`<div>${esc(x)}</div>`).join('');
+};
 renderTeamRotation();updateTeamRotationSummary();
 
 // Final binding: attach after all rotation functions have been defined.
