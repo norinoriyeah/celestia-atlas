@@ -142,6 +142,29 @@ input:focus,select:focus{border-color:#7197b8}
 .star-table td{border-color:#e0e7ef}
 @media(max-width:700px){.brand h1{font-size:14px}}
 
+
+/* CELESTIA ATLAS — compact horizontal rotation editor */
+.rotation-board{display:flex;gap:10px;overflow-x:auto;overflow-y:hidden;padding:8px 2px 14px;align-items:stretch;scroll-snap-type:x proximity}
+.rotation-board .rotation-action{display:flex;flex:0 0 246px;flex-direction:column;align-items:stretch;gap:8px;padding:11px;border:1px solid #d3dfeb;border-radius:12px;background:linear-gradient(155deg,#fff,#f5f8fc);scroll-snap-align:start;cursor:grab;min-width:0}
+.rotation-board .rotation-action.dragging{opacity:.42;border-style:dashed}
+.rotation-board .rotation-action.drag-over{border:2px solid #7197b8;background:#edf5fc}
+.rotation-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.rotation-card-number{font-size:10px;letter-spacing:1px;color:#7890a7;font-weight:800}
+.rotation-card-tools{display:flex;gap:4px}
+.rotation-card-tools .btn{padding:3px 8px;font-size:12px}
+.rotation-card-selects{display:grid;gap:7px}
+.rotation-card-selects .field label{font-size:10px}
+.rotation-card-selects select{padding:7px 8px;font-size:11px}
+.rotation-card-damage{font-size:11px;line-height:1.5;color:#315f86;background:#edf4fa;border-radius:8px;padding:7px;min-height:34px}
+.rotation-card-time{font-size:10px;color:#8494a3}
+.rotation-add-hint{font-size:10px;color:#8191a2;white-space:nowrap;align-self:center;padding:0 5px}
+.rotation-buff-panel{margin-top:12px;border:1px solid #d4dfeb;border-radius:12px;background:linear-gradient(145deg,#f8fbfe,#eef4f9);padding:12px}
+.rotation-buff-panel h3{margin:0 0 8px;font-size:12px;color:#315f86}
+.rotation-buff-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:7px}
+.rotation-buff-item{padding:8px 10px;border:1px solid #dce5ee;border-radius:9px;background:#fff;font-size:11px;line-height:1.6}
+.rotation-buff-item b{display:block;color:#315f86;margin-bottom:2px}
+@media(max-width:700px){.rotation-board .rotation-action{flex-basis:220px}}
+
 </style></head><body><div class="shell">
 <header class="top"><div class="brand"><div class="logo">✦</div><div><div class="eyebrow">CELESTIA ATLAS</div><h1>GENSHIN IMPACT DAMAGE SIMULATOR</h1><div class="ver">CHARACTERS · WEAPONS · ARTIFACTS · TEAMS</div></div></div><div class="actions"><button class="btn" id="reset">初期化</button><button class="btn" id="export">設定を書き出す</button><button class="btn" id="import">読み込む</button><input id="file" type="file" accept="application/json" class="hidden"></div></header>
 <nav class="tabs"><button class="tab active" data-tab="build">編成・装備</button><button class="tab" data-tab="archive">キャラ・聖遺物図鑑</button><button class="tab" data-tab="talent">天賦設定</button><button class="tab" data-tab="weapon">武器効果</button><button class="tab" data-tab="enemy">敵・計算条件</button><button class="tab" data-tab="results">ダメージ・DPS結果</button></nav>
@@ -847,6 +870,92 @@ renderTeamRotation();updateTeamRotationSummary();
    if(host)host.insertAdjacentHTML('afterbegin','<div class="notice" role="alert">攻撃を追加できませんでした。ブラウザのコンソールにエラーが出ています。</div>');
   }
  });
+})();
+
+
+/* Compact rotation board: cards are horizontally arranged and reordered by drag. */
+(function(){
+ const host=document.getElementById('teamRotationList');
+ if(!host)return;
+ const oldRender=renderTeamRotation;
+ renderTeamRotation=function(){
+  normalizeRotationActions();
+  if(!teamRotationActions.length){
+   const k=document.getElementById('characterSelect')?.value||'odette',moves=Object.keys(characterDB[k]?.talents||{});
+   teamRotationActions=[{character:currentCharacterLabel(),moveKey:moves.find(x=>x==='skill')||moves[0]||'skill',hits:1,seconds:1,reaction:'none'}];
+  }
+  let cursor=0;
+  host.classList.add('rotation-board');
+  host.innerHTML=teamRotationActions.map((a,i)=>{
+   const key=characterKeyByName(a.character),category=rotationCategory(a.moveKey,key);
+   const types=rotationTypeOptions(a.character,category,i),moves=rotationMoveOptions(a.character,category,a.moveKey,i);
+   const start=cursor;cursor+=Math.max(0,Number(a.seconds)||0);
+   return `<article class="rotation-action" draggable="true" data-index="${i}">
+    <div class="rotation-card-head"><span class="rotation-card-number">ACTION ${String(i+1).padStart(2,'0')}</span><div class="rotation-card-tools"><button class="btn" data-remove="1" title="削除">×</button></div></div>
+    <div class="rotation-card-selects">
+     <div class="field"><label>キャラクター</label><select data-field="character">${teamCharacterOptions(a.character)}</select></div>
+     <div class="field"><label>攻撃種類</label><select data-field="type">${types}</select></div>
+     <div class="field"><label>攻撃</label><select data-field="moveKey">${moves}</select></div>
+     <div class="field"><label>反応</label><select data-field="reaction"><option value="none" ${a.reaction==='none'?'selected':''}>なし</option><option value="starConduct" ${a.reaction==='starConduct'?'selected':''}>星電導</option><option value="starSwirl" ${a.reaction==='starSwirl'?'selected':''}>星拡散</option></select></div>
+    </div>
+    <div class="rotation-card-damage" data-damage-line>ダメージを計算中…</div>
+    <div class="rotation-card-time">${start.toFixed(1)}s — ${cursor.toFixed(1)}s</div>
+    <input data-field="hits" type="hidden" value="${Math.max(1,Number(a.hits)||1)}"><input data-field="seconds" type="hidden" value="${Math.max(0,Number(a.seconds)||0)}">
+   </article>`;
+  }).join('')+'<div class="rotation-add-hint">← 横にスクロール →</div>';
+  host.querySelectorAll('.rotation-action').forEach(row=>{
+   const i=Number(row.dataset.index);
+   row.querySelectorAll('[data-field]').forEach(el=>el.addEventListener('change',()=>{
+    const field=el.dataset.field;
+    if(field==='character'){
+     teamRotationActions[i].character=el.value;
+     const ck=characterKeyByName(el.value),available=Object.keys(characterDB[ck]?.talents||{});
+     teamRotationActions[i].moveKey=available.find(x=>x==='skill')||available[0]||'skill';
+    }else if(field==='type'){
+     const opts=rotationMoveCatalog(teamRotationActions[i].character,el.value,i);
+     teamRotationActions[i].moveKey=opts[0]?.key||'skill';
+    }else if(field==='moveKey')teamRotationActions[i].moveKey=el.value;
+    else if(field==='reaction')teamRotationActions[i].reaction=el.value;
+    saveTeamRotation();renderTeamRotation();
+   }));
+   row.querySelector('[data-remove]').addEventListener('click',()=>{teamRotationActions.splice(i,1);saveTeamRotation();renderTeamRotation()});
+   row.addEventListener('dragstart',e=>{e.dataTransfer.setData('text/plain',String(i));e.dataTransfer.effectAllowed='move';row.classList.add('dragging')});
+   row.addEventListener('dragend',()=>{row.classList.remove('dragging');host.querySelectorAll('.drag-over').forEach(x=>x.classList.remove('drag-over'))});
+   row.addEventListener('dragover',e=>{e.preventDefault();row.classList.add('drag-over')});
+   row.addEventListener('dragleave',()=>row.classList.remove('drag-over'));
+   row.addEventListener('drop',e=>{
+    e.preventDefault();row.classList.remove('drag-over');
+    const from=Number(e.dataTransfer.getData('text/plain')),to=Number(row.dataset.index);
+    if(!Number.isInteger(from)||from===to||from<0||from>=teamRotationActions.length)return;
+    const [moved]=teamRotationActions.splice(from,1);teamRotationActions.splice(to,0,moved);
+    saveTeamRotation();renderTeamRotation();
+   });
+  });
+  updateTeamRotationSummary();
+ };
+ const status=document.createElement('section');
+ status.id='vodyanitsaPassiveStatus';status.className='rotation-buff-panel';
+ status.innerHTML='<h3>発動中のバフ・効果</h3><div class="rotation-buff-grid"><div class="rotation-buff-item">ローテーションを追加すると発動条件に応じた効果を表示します。</div></div>';
+ const auto=document.getElementById('odetteAutoTimeline');
+ if(auto&&!document.getElementById('vodyanitsaPassiveStatus'))auto.insertAdjacentElement('afterend',status);
+ const originalSummary=updateTeamRotationSummary;
+ updateTeamRotationSummary=function(){
+  originalSummary();
+  const panel=document.getElementById('vodyanitsaPassiveStatus');if(!panel)return;
+  const active=teamRotationActions.some(a=>a.character==='ヴォジャニーツァ'&&a.moveKey==='skill');
+  if(!active){panel.innerHTML='<h3>発動中のバフ・効果</h3><div class="rotation-buff-grid"><div class="rotation-buff-item">ヴォジャニーツァの元素スキルをローテーションに追加すると、固有効果がここに表示されます。</div></div>';return;}
+  const hp=getVodyanitsaHp(),excess=Math.max(0,hp-40000)/1000;
+  const hydro=Math.min(3500,excess*140),star=Math.min(6500,excess*260);
+  panel.innerHTML='<h3>ヴォジャニーツァ｜固有天賦「十二弦の涙唄」</h3><div class="rotation-buff-grid">'+
+   '<div class="rotation-buff-item"><b>メロディ／コーラス</b>元素スキル発動でメロディ25層・コーラス10層。持続30秒。攻撃対象・出場状態に応じて消費。</div>'+
+   '<div class="rotation-buff-item"><b>水・氷元素の加算ダメージ</b>参照HP '+fmt(hp)+' ／ +'+fmt(hydro)+'（1hit・最大3,500）</div>'+
+   '<div class="rotation-buff-item"><b>星拡散の加算ダメージ</b>参照HP '+fmt(hp)+' ／ +'+fmt(star)+'（1hit・最大6,500）</div>'+
+   '<div class="rotation-buff-item"><b>元素耐性ダウン</b>スキル・角笛の攻撃命中で水・氷元素耐性 -30%。各6秒。</div>'+
+   '<div class="rotation-buff-item"><b>命ノ星座</b>C1・C2・C4・C6は未実装。効果計算には含まれません。</div>'+
+  '</div>';
+ };
+ renderTeamRotation();
+ updateTeamRotationSummary();
 })();
 
 </script></body></html>
