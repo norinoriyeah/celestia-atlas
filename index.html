@@ -1151,4 +1151,59 @@ renderTeamRotation();updateTeamRotationSummary();
  } catch(e){console.error('CELESTIA ATLAS page organization failed:',e);}
 })();
 </script>
+
+<script>
+/* Remove duplicate equipment UI while preserving calculation-linked controls. */
+(function(){
+ try{
+  const archive=document.getElementById('archive');
+  if(!archive)return;
+
+  // ARTIFACT SLOTS only duplicates the five-piece imagery; the actual
+  // editable artifact detail builder remains available below it.
+  const slotsTitle=[...archive.querySelectorAll('h2')].find(h=>h.textContent.trim()==='ARTIFACT SLOTS');
+  if(slotsTitle){
+   const row=slotsTitle.closest('.row');
+   const pieces=row?.nextElementSibling;
+   const divider=pieces?.nextElementSibling;
+   row?.remove();
+   if(pieces?.classList.contains('piece-row'))pieces.remove();
+   if(divider?.classList.contains('divider'))divider.remove();
+  }
+
+  // The archive cards are the single weapon selector. Keep the refinement
+  // control there; retain the legacy select and hidden fields for calculations.
+  const weaponArchive=document.getElementById('weaponArchive');
+  const refine=document.getElementById('refine');
+  const refineField=refine?.closest('.field');
+  if(weaponArchive&&refineField){
+   const host=weaponArchive.closest('.panel');
+   if(host&&!host.querySelector('.archive-refinement')){
+    const line=document.createElement('div');
+    line.className='archive-refinement';
+    line.style.cssText='display:flex;align-items:center;gap:10px;margin-top:12px;max-width:260px';
+    const label=document.createElement('label');
+    label.textContent='精錬ランク';
+    label.style.cssText='font-size:12px;font-weight:600;white-space:nowrap';
+    refineField.parentElement?.removeChild(refineField);
+    line.append(label,refineField);
+    host.insertBefore(line,document.getElementById('artifactSetDetails'));
+   }
+  }
+
+  // Hide duplicate weapon/artifact form and legacy weapon-settings panel.
+  // Their original IDs remain in the DOM so existing calculation code keeps working.
+  const duplicate=document.querySelector('#archive .equipment-character-select ~ .panel h2');
+  const weaponArtifact=[...document.querySelectorAll('#archive .panel')].find(p=>p.querySelector('#weaponName')&&p.querySelector('#artifactName'));
+  if(weaponArtifact)weaponArtifact.style.display='none';
+  const weaponSettings=document.querySelector('#archive .equipment-weapon-panel');
+  if(weaponSettings)weaponSettings.style.display='none';
+
+  const style=document.createElement('style');
+  style.textContent='.archive-refinement .field{margin:0;flex:1}.archive-refinement select{min-width:90px}';
+  document.head.appendChild(style);
+ }catch(e){console.error('CELESTIA ATLAS equipment cleanup failed:',e);}
+})();
+</script>
+
 </body></html>
