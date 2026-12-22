@@ -938,4 +938,128 @@ renderTeamRotation();updateTeamRotationSummary();
  renderTeamRotation();
  updateTeamRotationSummary();
 })();
-</script></body></html>
+
+/* CELESTIA ATLAS information architecture update */
+(function(){
+ const nav=document.querySelector('.tabs');
+ const build=document.getElementById('build');
+ const archive=document.getElementById('archive');
+ const talent=document.getElementById('talent');
+ const weapon=document.getElementById('weapon');
+ const results=document.getElementById('results');
+ if(!nav||!build||!archive||!talent||!weapon||!results)return;
+
+ // Keep the existing controls and their IDs, but centralize all editable setup in Equipment.
+ const buildPanels=[...build.querySelectorAll(':scope > .panel')];
+ const lineup=buildPanels[0];
+ const status=buildPanels.find(p=>p.querySelector('#baseAtk'));
+ const buffs=build.querySelector('#characterBuffPanel');
+ const weaponArtifact=buildPanels.find(p=>p.textContent.includes('WEAPON & ARTIFACT'));
+ const selectorGrid=lineup?.querySelector('.grid');
+ if(selectorGrid){
+  const wrap=document.createElement('div');
+  wrap.className='panel equipment-character-select';
+  wrap.innerHTML='<div class="row"><h2>CHARACTER SETUP</h2><span class="tag">CHARACTER</span></div><p class="sub">編成に登録したキャラクターを選び、レベルや元素などを設定します。</p>';
+  wrap.appendChild(selectorGrid);
+  archive.insertBefore(wrap,archive.firstChild);
+ }
+ if(status){
+  const title=status.querySelector('h2');
+  if(title)title.textContent='CHARACTER STATUS PREVIEW';
+  status.querySelectorAll('input,select').forEach(el=>{el.readOnly=true;el.disabled=true;});
+  status.querySelectorAll('label').forEach(l=>{if(l.textContent.includes('攻撃力')||l.textContent.includes('会心')||l.textContent.includes('ダメージ')){}});
+  status.querySelectorAll('input').forEach(el=>el.classList.add('status-readonly'));
+ }
+ if(buffs)archive.appendChild(buffs);
+ if(weaponArtifact)archive.appendChild(weaponArtifact);
+
+ // Talent and weapon pages become sections of the single Equipment tab.
+ const talentContent=[...talent.children];
+ const talentPanel=document.createElement('div');
+ talentPanel.className='panel equipment-talent-panel';
+ talentPanel.innerHTML='<div class="row"><h2>TALENT SETTINGS</h2><span class="tag">TALENT</span></div>';
+ talentContent.forEach(n=>talentPanel.appendChild(n));
+ archive.appendChild(talentPanel);
+ const weaponContent=[...weapon.children];
+ const weaponPanel=document.createElement('div');
+ weaponPanel.className='panel equipment-weapon-panel';
+ weaponPanel.innerHTML='<div class="row"><h2>WEAPON SETTINGS</h2><span class="tag">WEAPON</span></div>';
+ weaponContent.forEach(n=>weaponPanel.appendChild(n));
+ archive.appendChild(weaponPanel);
+
+ // First tab is lineup + read-only status only.
+ if(lineup&&selectorGrid)selectorGrid.remove();
+ const oldTabs=[...nav.querySelectorAll('.tab')];
+ oldTabs.forEach(b=>{
+  if(['talent','weapon'].includes(b.dataset.tab))b.remove();
+  if(b.dataset.tab==='build')b.textContent='編成・ステータス';
+  if(b.dataset.tab==='archive')b.textContent='装備設定';
+  if(b.dataset.tab==='enemy')b.textContent='敵・計算条件';
+  if(b.dataset.tab==='results')b.textContent='ローテーション・個人分析';
+ });
+ talent.classList.add('hidden');weapon.classList.add('hidden');
+ if(lineup){
+  const hint=document.createElement('p');
+  hint.className='sub';
+  hint.textContent='編成を確認し、選択中キャラクターの計算用ステータスを確認できます。装備や天賦の変更は「装備設定」で行います。';
+  lineup.insertBefore(hint,lineup.querySelector('.slots'));
+ }
+ if(status){
+  const note=document.createElement('p');
+  note.className='sub';
+  note.textContent='ここは計算結果の確認専用です。数値の変更は「装備設定」で行ってください。';
+  status.insertBefore(note,status.children[1]||null);
+ }
+
+ // Per-character rotation analysis in the Individual view.
+ const individual=document.getElementById('result-individual');
+ if(individual&&!document.getElementById('individualRotationBreakdown')){
+  const panel=document.createElement('div');
+  panel.className='panel';
+  panel.innerHTML='<div class="row"><h2>CHARACTER ROTATION BREAKDOWN</h2><span class="tag">BY CHARACTER</span></div><div id="individualRotationBreakdown" class="individual-rotation-breakdown">ローテーションを追加するとキャラクター別の内訳を表示します。</div>';
+  individual.appendChild(panel);
+ }
+ const style=document.createElement('style');
+ style.textContent=`
+  .equipment-character-select,.equipment-talent-panel,.equipment-weapon-panel{margin-top:12px}
+  #build .status-readonly{background:#f4f7fa;color:#34495e;border-color:#e0e7ee}
+  #teamRotationList .rotation-fields .field:has(label){ }
+  #teamRotationList .rotation-fields .field:has(select[data-field="reaction"]){display:none!important}
+  .individual-rotation-breakdown{display:grid;gap:12px}
+  .individual-rotation-person{padding:12px;border:1px solid #dce5ee;border-radius:12px;background:#fff}
+  .individual-rotation-person h3{margin:0 0 8px;font-size:14px}
+  .individual-rotation-bar{height:9px;background:#eaf0f5;border-radius:20px;overflow:hidden;margin:6px 0}
+  .individual-rotation-bar span{display:block;height:100%;background:linear-gradient(90deg,#5e89ae,#9bbbd3);border-radius:20px}
+  .individual-rotation-person table{width:100%;font-size:12px;border-collapse:collapse}
+  .individual-rotation-person td,.individual-rotation-person th{padding:6px 4px;border-bottom:1px solid #edf1f5;text-align:left}
+ `;
+ document.head.appendChild(style);
+
+ const originalSummary=updateTeamRotationSummary;
+ updateTeamRotationSummary=function(){
+  originalSummary();
+  const target=document.getElementById('individualRotationBreakdown');
+  if(!target)return;
+  const by={};let total=0;
+  (teamRotationActions||[]).forEach(a=>{
+   const r=rotationDamageFor(a);
+   const name=a.character||'未設定';
+   if(!by[name])by[name]={sum:0,rows:[]};
+   by[name].sum+=Number(r.total)||0;total+=Number(r.total)||0;
+   by[name].rows.push({label:r.label||a.moveKey,value:Number(r.total)||0,mult:Number(r.multiplier)||0});
+  });
+  const names=Object.keys(by);
+  target.innerHTML=names.length?names.map(name=>{
+   const d=by[name],pct=total?d.sum/total*100:0;
+   return '<div class="individual-rotation-person"><h3>'+esc(name)+'　'+fmt(d.sum)+'</h3><div class="individual-rotation-bar"><span style="width:'+pct.toFixed(1)+'%"></span></div><small class="muted">チーム合計の '+pct.toFixed(1)+'%</small><table><thead><tr><th>攻撃</th><th>倍率</th><th>推定ダメージ</th></tr></thead><tbody>'+d.rows.map(x=>'<tr><td>'+esc(x.label)+'</td><td>'+x.mult.toFixed(1)+'%</td><td>'+fmt(x.value)+'</td></tr>').join('')+'</tbody></table></div>';
+  }).join(''):'ローテーションを追加するとキャラクター別の内訳を表示します。';
+ };
+ // Remove manual reaction selection from the visible rotation cards; keep its internal state for compatibility.
+ const originalRender=renderTeamRotation;
+ renderTeamRotation=function(){
+  originalRender();
+  document.querySelectorAll('#teamRotationList select[data-field="reaction"]').forEach(el=>el.closest('.field')?.remove());
+ };
+ renderTeamRotation();
+ updateTeamRotationSummary();
+})();</script></body></html>
