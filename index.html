@@ -1062,4 +1062,93 @@ renderTeamRotation();updateTeamRotationSummary();
  };
  renderTeamRotation();
  updateTeamRotationSummary();
-})();</script></body></html>
+})();</script>
+<script>
+/* Stable page structure: organize the existing controls after the app has initialized. */
+(function(){
+ try {
+  const nav=document.querySelector('.tabs');
+  const build=document.getElementById('build');
+  const equipment=document.getElementById('archive');
+  const talent=document.getElementById('talent');
+  const weapon=document.getElementById('weapon');
+  const enemy=document.getElementById('enemy');
+  const results=document.getElementById('results');
+  if(!nav||!build||!equipment||!talent||!weapon||!enemy||!results)return;
+
+  const tab=(id,label)=>nav.querySelector('[data-tab="'+id+'"]');
+  const movePanel=(node,target)=>{if(node&&target&&node.parentElement!==target)target.appendChild(node)};
+  const selector=document.getElementById('characterSelect');
+  if(selector){
+   const grid=selector.closest('.grid');
+   if(grid&&grid.parentElement!==equipment){
+    const p=document.createElement('div');p.className='panel equipment-character-select';
+    p.innerHTML='<div class="row"><h2>CHARACTER SETUP</h2><span class="tag">CHARACTER</span></div><p class="sub">キャラクターDB・レベル・元素などの設定はここで行います。</p>';
+    p.appendChild(grid);equipment.insertBefore(p,equipment.firstChild);
+   }
+  }
+  const status=build.querySelector('#baseAtk')?.closest('.panel');
+  if(status){
+   const h=status.querySelector('h2');if(h)h.textContent='CHARACTER STATUS PREVIEW';
+   status.querySelectorAll('input').forEach(x=>{x.readOnly=true;x.disabled=false;x.classList.add('status-readonly')});
+   status.querySelectorAll('select').forEach(x=>x.disabled=true);
+   if(!status.querySelector('.status-readonly-note')){
+    const note=document.createElement('p');note.className='sub status-readonly-note';
+    note.textContent='ステータスの確認専用です。数値の変更は「装備設定」で行います。';
+    status.insertBefore(note,status.children[1]||null);
+   }
+  }
+  movePanel(document.getElementById('characterBuffPanel'),equipment);
+  const weaponArtifact=[...build.querySelectorAll(':scope > .panel')].find(p=>p.textContent.includes('WEAPON & ARTIFACT'));
+  movePanel(weaponArtifact,equipment);
+  if(talent.children.length){
+   let box=equipment.querySelector('.equipment-talent-panel');
+   if(!box){box=document.createElement('div');box.className='panel equipment-talent-panel';box.innerHTML='<div class="row"><h2>TALENT SETTINGS</h2><span class="tag">TALENT</span></div>';equipment.appendChild(box);}
+   [...talent.children].forEach(n=>box.appendChild(n));
+  }
+  if(weapon.children.length){
+   let box=equipment.querySelector('.equipment-weapon-panel');
+   if(!box){box=document.createElement('div');box.className='panel equipment-weapon-panel';box.innerHTML='<div class="row"><h2>WEAPON SETTINGS</h2><span class="tag">WEAPON</span></div>';equipment.appendChild(box);}
+   [...weapon.children].forEach(n=>box.appendChild(n));
+  }
+  talent.classList.add('hidden');weapon.classList.add('hidden');
+  const oldIndividual=document.getElementById('result-individual');
+  let individualPage=document.getElementById('individualPage');
+  if(oldIndividual&&!individualPage){
+   individualPage=document.createElement('section');individualPage.id='individualPage';individualPage.className='page hidden';
+   oldIndividual.classList.remove('result-view','hidden');
+   results.appendChild(individualPage);individualPage.appendChild(oldIndividual);
+  }
+  const switcher=results.querySelector('.result-switch');
+  if(switcher)switcher.remove();
+  const teamHeading=results.querySelector('#result-team .row h2');
+  if(teamHeading)teamHeading.textContent='ROTATION DAMAGE ANALYSIS';
+  const navLabels=[
+   ['build','編成・ステータス'],
+   ['archive','装備設定'],
+   ['enemy','敵・計算条件'],
+   ['results','ローテーション'],
+  ];
+  navLabels.forEach(([id,label])=>{const b=tab(id);if(b)b.textContent=label;});
+  nav.querySelectorAll('.tab').forEach(b=>{if(['talent','weapon'].includes(b.dataset.tab))b.remove();});
+  if(!tab('individualPage')){
+   const b=document.createElement('button');b.className='tab';b.dataset.tab='individualPage';b.textContent='個人分析';nav.appendChild(b);
+  }
+  // Rebind tab navigation to the final page list.
+  nav.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{
+   nav.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));
+   document.querySelectorAll('main > .page').forEach(p=>p.classList.toggle('hidden',p.id!==b.dataset.tab));
+   if(b.dataset.tab==='archive'&&typeof renderArchive==='function')renderArchive();
+   if(b.dataset.tab==='individualPage'&&typeof updateTeamRotationSummary==='function')updateTeamRotationSummary();
+  });
+  // Keep the team rotation view visible by default and put the individual breakdown on its own tab.
+  if(oldIndividual)oldIndividual.classList.remove('hidden');
+  const reactionFields=document.querySelectorAll('#teamRotationList select[data-field="reaction"]');
+  reactionFields.forEach(x=>x.closest('.field')?.remove());
+  const style=document.createElement('style');
+  style.textContent='.status-readonly{background:#f3f6f9!important;color:#40566a!important}.equipment-character-select,.equipment-talent-panel,.equipment-weapon-panel{margin-top:12px}#teamRotationList select[data-field="reaction"]{display:none!important}.tabs{flex-wrap:wrap}';
+  document.head.appendChild(style);
+ } catch(e){console.error('CELESTIA ATLAS page organization failed:',e);}
+})();
+</script>
+</body></html>
