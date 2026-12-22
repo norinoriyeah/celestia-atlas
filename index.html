@@ -988,7 +988,7 @@ renderTeamRotation();updateTeamRotationSummary();
  archive.appendChild(weaponPanel);
 
  // First tab is lineup + read-only status only.
- if(lineup&&selectorGrid)selectorGrid.remove();
+ // The character selector grid stays in Equipment; do not remove it from its new parent.
  const oldTabs=[...nav.querySelectorAll('.tab')];
  oldTabs.forEach(b=>{
   if(['talent','weapon'].includes(b.dataset.tab))b.remove();
