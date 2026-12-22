@@ -1206,4 +1206,88 @@ renderTeamRotation();updateTeamRotationSummary();
 })();
 </script>
 
+
+<script>
+/* Character-specific individual analysis tabs. */
+(function(){
+ try{
+  const page=document.getElementById('result-individual');
+  if(!page)return;
+  let host=document.getElementById('individualCharacterAnalysis');
+  if(!host){
+   host=document.createElement('div');
+   host.id='individualCharacterAnalysis';
+   host.className='panel';
+   const heading=document.createElement('div');
+   heading.className='row';
+   heading.innerHTML='<h2>CHARACTER ANALYSIS</h2><span class="tag">BY CHARACTER</span>';
+   const note=document.createElement('p');
+   note.className='sub';
+   note.textContent='キャラクターを選択すると、そのキャラクターの保存済みダメージ基準値とローテーション内訳を確認できます。';
+   const tabs=document.createElement('div');tabs.id='individualCharacterTabs';tabs.className='individual-character-tabs';
+   const detail=document.createElement('div');detail.id='individualCharacterDetail';detail.className='individual-character-detail';
+   host.append(heading,note,tabs,detail);
+   page.insertBefore(host,page.firstChild);
+  }
+  // The old combined list is superseded by the character tabs.
+  const oldBreakdown=document.getElementById('individualRotationBreakdown');
+  if(oldBreakdown)oldBreakdown.closest('.panel')?.remove();
+
+  let selectedName='';
+  function renderCharacterAnalysis(){
+   const tabs=document.getElementById('individualCharacterTabs');
+   const detail=document.getElementById('individualCharacterDetail');
+   if(!tabs||!detail)return;
+   const names=[...new Set([...(party||[]).map(p=>p.name),...(teamRotationActions||[]).map(a=>a.character),...Object.keys(teamResultBook||{})].filter(Boolean))];
+   if(!names.length){
+    tabs.innerHTML='';
+    detail.innerHTML='<p class="muted">編成にキャラクターを登録すると、ここに個人分析が表示されます。</p>';
+    return;
+   }
+   if(!names.includes(selectedName))selectedName=names[0];
+   tabs.innerHTML=names.map((name,i)=>{
+    const key=characterKeyByName(name);
+    const portrait=key&&embeddedAssets?.characters?.[name]?'<img src="'+embeddedAssets.characters[name]+'" alt="">':'';
+    return '<button type="button" class="individual-character-tab '+(name===selectedName?'active':'')+'" data-character="'+esc(name)+'">'+portrait+'<span>'+esc(name)+'</span></button>';
+   }).join('');
+   tabs.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
+    selectedName=b.dataset.character;
+    renderCharacterAnalysis();
+   }));
+
+   const rows=(teamRotationActions||[]).filter(a=>a.character===selectedName).map(a=>{
+    const r=rotationDamageFor(a);
+    return {label:r.label||a.moveKey||'攻撃',mult:Number(r.multiplier)||0,hits:Math.max(1,Number(a.hits)||1),damage:Number(r.total)||0,seconds:Math.max(0,Number(a.seconds)||0),type:r.damageType};
+   });
+   const total=rows.reduce((v,x)=>v+x.damage,0);
+   const seconds=rows.reduce((v,x)=>v+x.seconds,0);
+   const baseline=teamResultBook?.[selectedName];
+   const baselineHtml=baseline?'<div class="individual-analysis-kpis"><div><small>期待値ダメージ / hit</small><strong>'+fmt(baseline.expected)+'</strong></div><div><small>非会心</small><strong>'+fmt(baseline.normal)+'</strong></div><div><small>会心</small><strong>'+fmt(baseline.critical)+'</strong></div></div>':'<p class="notice">このキャラクターのダメージ基準値はまだ保存されていません。装備設定でキャラクターを選び、個人ダメージを計算してから「このキャラクターのダメージ基準値を保存」を押すと、ここに表示されます。</p>';
+   detail.innerHTML='<div class="individual-analysis-kpis"><div><small>ローテーション合計</small><strong>'+fmt(total)+'</strong></div><div><small>登録攻撃数</small><strong>'+rows.length+' 回</strong></div><div><small>担当行動時間</small><strong>'+seconds.toFixed(1)+' 秒</strong></div></div><h3 class="individual-analysis-subtitle">個人ダメージ基準値</h3>'+baselineHtml+'<h3 class="individual-analysis-subtitle">ローテーション攻撃内訳</h3>'+(rows.length?'<div class="individual-analysis-table-wrap"><table class="data-table"><thead><tr><th>攻撃</th><th>倍率</th><th>Hit数</th><th>推定ダメージ</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(x.label)+'</td><td>'+x.mult.toFixed(1)+'%</td><td>'+x.hits+'</td><td>'+fmt(x.damage)+'</td></tr>').join('')+'</tbody><tfoot><tr><th colspan="3">キャラクター合計</th><th>'+fmt(total)+'</th></tr></tfoot></table></div>':'<p class="muted">このキャラクターの攻撃は、まだローテーションに登録されていません。</p>');
+  }
+  const oldSummary=updateTeamRotationSummary;
+  updateTeamRotationSummary=function(){
+   oldSummary();
+   renderCharacterAnalysis();
+  };
+  const style=document.createElement('style');
+  style.textContent=`
+   .individual-character-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+   .individual-character-tab{display:flex;align-items:center;gap:8px;padding:8px 13px;border:1px solid #d8e2ec;border-radius:10px;background:#fff;color:#34495e;font:inherit;cursor:pointer}
+   .individual-character-tab.active{border-color:#6c91b2;background:#edf4fa;color:#193d5b;box-shadow:inset 0 0 0 1px #6c91b2}
+   .individual-character-tab img{width:28px;height:28px;object-fit:cover;border-radius:50%}
+   .individual-analysis-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
+   .individual-analysis-kpis>div{padding:12px;border:1px solid #e0e7ef;border-radius:10px;background:#f8fafc;min-width:0}
+   .individual-analysis-kpis small{display:block;color:#667789;font-size:11px;margin-bottom:5px}
+   .individual-analysis-kpis strong{font-size:18px;color:#203b53;overflow-wrap:anywhere}
+   .individual-analysis-subtitle{font-size:14px;margin:18px 0 8px}
+   .individual-analysis-table-wrap{overflow-x:auto}
+   @media(max-width:640px){.individual-analysis-kpis{grid-template-columns:1fr 1fr}.individual-analysis-kpis>div:first-child{grid-column:1/-1}}
+  `;
+  document.head.appendChild(style);
+  renderCharacterAnalysis();
+ }catch(e){console.error('CELESTIA ATLAS individual character tabs failed:',e);}
+})();
+</script>
+
 </body></html>
