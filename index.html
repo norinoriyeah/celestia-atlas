@@ -1117,7 +1117,7 @@ renderTeamRotation();updateTeamRotationSummary();
   if(oldIndividual&&!individualPage){
    individualPage=document.createElement('section');individualPage.id='individualPage';individualPage.className='page hidden';
    oldIndividual.classList.remove('result-view','hidden');
-   results.appendChild(individualPage);individualPage.appendChild(oldIndividual);
+   results.parentElement.insertBefore(individualPage,results.nextSibling);individualPage.appendChild(oldIndividual);
   }
   const switcher=results.querySelector('.result-switch');
   if(switcher)switcher.remove();
